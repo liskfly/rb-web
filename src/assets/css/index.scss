@@ -9,3 +9,12 @@
 );
 
 @use "element-plus/theme-chalk/src/index.scss" as *;
+
+// 全局黑色 Tooltip（含表格 show-overflow-tooltip）：
+// 限制最大宽度并自动换行，避免超长内容撑成一条横贯屏幕的长条
+.el-popper.is-dark {
+  max-width: 400px;
+  line-height: 1.6;
+  white-space: normal;
+  word-break: break-word;
+}

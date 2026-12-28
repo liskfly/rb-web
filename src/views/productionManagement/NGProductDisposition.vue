@@ -20,6 +20,16 @@
               @change="getData"
             />
           </el-form-item>
+          <el-form-item label="VN" class="mb-2">
+            <el-input
+              v-model="queryForm.VN"
+              placeholder="输入VN"
+              style="width: 180px"
+              clearable
+              @clear="getData"
+              @change="getData"
+            />
+          </el-form-item>
           <el-form-item label="产品信息" class="mb-2">
             <el-input
               v-model="queryForm.Product"
@@ -78,6 +88,7 @@
               <el-option label="全部" :value="null" />
               <el-option label="待处理" :value="0" />
               <el-option label="已返修" :value="1" />
+              <el-option label="已领料返修" :value="3" />
               <el-option label="已报废" :value="2" />
             </el-select>
           </el-form-item>
@@ -108,18 +119,39 @@
           prop="MfgOrder"
           label="工单号"
           min-width="130"
+          sortable
+          show-overflow-tooltip
+        />
+        <el-table-column
+          prop="VN"
+          label="VN"
+          min-width="140"
+          sortable
+          show-overflow-tooltip
+        >
+          <template #default="scope">
+            <span>{{ scope.row.VN || "-" }}</span>
+          </template>
+        </el-table-column>
+        <el-table-column
+          prop="SN"
+          label="不良品SN"
+          min-width="150"
+          sortable
           show-overflow-tooltip
         />
         <el-table-column
           prop="Product"
           label="产品编码"
           min-width="130"
+          sortable
           show-overflow-tooltip
         />
         <el-table-column
           prop="ProductDesc"
           label="产品名称"
           min-width="150"
+          sortable
           show-overflow-tooltip
         >
           <template #default="scope">
@@ -130,33 +162,29 @@
           prop="Spec"
           label="工序"
           min-width="100"
-          show-overflow-tooltip
-        />
-        <el-table-column
-          prop="SN"
-          label="不良品SN"
-          min-width="150"
+          sortable
           show-overflow-tooltip
         />
         <el-table-column
           prop="QCNGCodes"
           label="不良代码"
           min-width="120"
+          sortable
           show-overflow-tooltip
         >
           <template #default="scope">
             <span>{{ scope.row.QCNGCodes || "-" }}</span>
           </template>
         </el-table-column>
-        <el-table-column prop="Status" label="状态" width="100" align="center">
+        <el-table-column prop="Status" label="状态" width="100" align="center" sortable>
           <template #default="scope">
             <el-tag :type="getStatusTagType(scope.row.Status)" size="small">
               {{ scope.row.Status }}
             </el-tag>
           </template>
         </el-table-column>
-        <el-table-column prop="CreateUser" label="创建人" width="160" />
-        <el-table-column prop="CreateTime" label="创建时间" width="170" />
+        <el-table-column prop="CreateUser" label="创建人" width="160" sortable />
+        <el-table-column prop="CreateTime" label="创建时间" width="170" sortable />
         <!-- 操作列 -->
         <el-table-column label="操作" width="160" fixed="right" align="center">
           <template #default="scope">
@@ -209,12 +237,7 @@
           min-width="150"
           show-overflow-tooltip
         />
-        <el-table-column
-          prop="Desc"
-          label="不良描述"
-          min-width="200"
-          show-overflow-tooltip
-        />
+        <el-table-column prop="Desc" label="不良描述" min-width="200" />
       </el-table>
       <template #footer>
         <el-button @click="detailDialogVisible = false">关闭</el-button>
@@ -226,11 +249,13 @@
       v-model="addDialogVisible"
       :title="dialogMode === 'add' ? '新增不良记录' : '编辑不良记录'"
       draggable
-      width="750px"
+      width="1040px"
+      class="defect-dialog"
       :close-on-click-modal="false"
       align-center
       @close="addDialogCancel"
     >
+      <div class="dialog-scroll-body">
       <!-- SN扫码输入（编辑模式禁用输入） -->
       <div class="mb-5">
         <div class="flex items-center gap-2 mb-2">
@@ -298,13 +323,21 @@
               </div>
             </el-col>
           </el-row>
+          <el-row :gutter="16">
+            <el-col :span="12">
+              <div class="info-item">
+                <div class="info-label">VN</div>
+                <div class="info-value">{{ scanInfo.VN || "-" }}</div>
+              </div>
+            </el-col>
+          </el-row>
         </div>
       </div>
 
-      <!-- 不良原因选择 -->
+      <!-- 不良代码选择 -->
       <div class="mb-3">
         <div class="section-title">
-          <span class="title-text">不良原因选择（可多选）</span>
+          <span class="title-text">不良代码选择（可多选）</span>
           <span v-if="selectedDefectCodes.length > 0" class="selected-count"
             >已选 {{ selectedDefectCodes.length }} 项</span
           >
@@ -312,30 +345,84 @@
             >请至少选择一项</span
           >
         </div>
-        <div
-          v-if="scanInfo.QCNGCode && scanInfo.QCNGCode.length > 0"
-          class="code-list-simple"
-        >
-          <div
-            v-for="item in scanInfo.QCNGCode"
-            :key="item.Code"
-            class="code-row"
-            @click="toggleCode(item.Code)"
-          >
-            <el-checkbox
-              :model-value="selectedDefectCodes.includes(item.Code)"
-              size="default"
-            />
-            <div class="code-text-wrap">
-              <div class="code-main">{{ item.Desc }}</div>
-              <div class="code-sub">{{ item.Code }}</div>
+        <template v-if="scanInfo.QCNGCode && scanInfo.QCNGCode.length > 0">
+          <div class="code-picker">
+            <div class="code-picker-main">
+              <el-input
+                v-model="codeSearchKeyword"
+                placeholder="搜索不良代码或描述，可多次搜索累加选择"
+                clearable
+                size="small"
+                style="width: 280px"
+                :prefix-icon="Search"
+                class="mb-2"
+              />
+              <el-table
+                ref="codeTableRef"
+                :data="filteredQCNGCode"
+                size="small"
+                border
+                row-key="Code"
+                max-height="360"
+                @selection-change="handleCodeSelectionChange"
+              >
+                <el-table-column
+                  type="selection"
+                  width="45"
+                  reserve-selection
+                />
+                <el-table-column prop="Code" label="不良代码" min-width="120" />
+                <el-table-column label="不良备注" min-width="230">
+                  <template #default="scope">
+                    <el-input
+                      v-model="codeRemarks[scope.row.Code]"
+                      type="textarea"
+                      :autosize="{ minRows: 1, maxRows: 3 }"
+                      size="small"
+                      :placeholder="scope.row.Desc || '请输入不良备注'"
+                    />
+                  </template>
+                </el-table-column>
+                <template #empty>
+                  <span>未找到匹配「{{ codeSearchKeyword }}」的不良代码</span>
+                </template>
+              </el-table>
+            </div>
+            <div class="code-basket">
+              <div class="code-basket-header">
+                已选项（{{ selectedDefectCodes.length }}）
+              </div>
+              <div v-if="selectedItems.length === 0" class="code-basket-empty">
+                勾选左侧不良代码后加入已选项
+              </div>
+              <div v-else class="code-basket-list">
+                <div
+                  v-for="item in selectedItems"
+                  :key="item.Code"
+                  class="code-basket-item"
+                >
+                  <div class="code-basket-info">
+                    <div class="code-basket-code">{{ item.Code }}</div>
+                    <div class="code-basket-desc" :title="item.Desc">
+                      {{ item.Desc || "-" }}
+                    </div>
+                  </div>
+                  <el-button
+                    link
+                    type="danger"
+                    :icon="Close"
+                    @click="removeBasketItem(item.Code)"
+                  />
+                </div>
+              </div>
             </div>
           </div>
-        </div>
+        </template>
         <div v-else class="empty-state">
           <el-icon :size="32" color="#c0c4cc"><Document /></el-icon>
           <span>请扫码后加载不良代码列表</span>
         </div>
+      </div>
       </div>
 
       <template #footer>
@@ -356,7 +443,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, onMounted, onBeforeUnmount } from "vue";
+import { ref, nextTick, onMounted, onBeforeUnmount, computed } from "vue";
 import { ElMessage, ElMessageBox } from "element-plus";
 import {
   View,
@@ -364,10 +451,11 @@ import {
   Document,
   Edit,
   InfoFilled,
+  Close,
 } from "@element-plus/icons-vue";
 import {
   QueryDefectMain,
-  QueryOperationDropdown,
+  QueryAllSpecDropDown,
   QueryDefectDetails,
   ScanDefectSN,
   SubmitDefectData,
@@ -386,6 +474,7 @@ const getStatusTagType = (status: string): string => {
 // ====== 查询 ======
 const queryForm = ref({
   MfgOrder: "",
+  VN: "",
   Product: "",
   Spec: null as string | null,
   SN: "",
@@ -414,28 +503,71 @@ const currentEditDefectNo = ref("");
 const scanSN = ref("");
 const scanInfo = ref({
   SN: "",
+  VN: "",
   Spec: "",
   Product: "",
   MfgOrder: "",
   QCNGCode: [] as { Code: string; Desc: string; check: string }[],
 });
-const selectedDefectCodes = ref<string[]>([]);
+/** 已选不良代码（已选项），独立于搜索结果保存，支持多次搜索累加选择 */
+const selectedItems = ref<any[]>([]);
+/** 已选不良代码编码（用于计数、提交校验） */
+const selectedDefectCodes = computed(() =>
+  selectedItems.value.map((item: any) => item.Code),
+);
+const codeTableRef = ref();
+/** 不良备注（按不良代码分别填写，提交时写入 QCNGDesc） */
+const codeRemarks = ref<Record<string, string>>({});
 
-/** 点击整行切换勾选 */
-const toggleCode = (code: string) => {
-  const idx = selectedDefectCodes.value.indexOf(code);
-  if (idx > -1) {
-    selectedDefectCodes.value.splice(idx, 1);
-  } else {
-    selectedDefectCodes.value.push(code);
+/** 不良代码模糊搜索关键词 */
+const codeSearchKeyword = ref("");
+/** 按不良代码 / 描述模糊过滤后的列表（表格绑定此数据，勾选状态由 row-key 保持） */
+const filteredQCNGCode = computed(() => {
+  const keyword = codeSearchKeyword.value.trim().toLowerCase();
+  const list = scanInfo.value.QCNGCode || [];
+  if (!keyword) return list;
+  return list.filter((item: any) => {
+    const code = String(item.Code || "").toLowerCase();
+    const desc = String(item.Desc || "").toLowerCase();
+    return code.includes(keyword) || desc.includes(keyword);
+  });
+});
+
+/** 表格勾选变更（reserve-selection 会保留非当前搜索结果中的已选项） */
+const handleCodeSelectionChange = (rows: any[]) => {
+  const seen = new Set<string>();
+  selectedItems.value = rows.filter((row: any) => {
+    if (seen.has(row.Code)) return false;
+    seen.add(row.Code);
+    return true;
+  });
+};
+
+/** 从已选项中移除不良代码 */
+const removeBasketItem = (code: string) => {
+  selectedItems.value = selectedItems.value.filter(
+    (item: any) => item.Code !== code,
+  );
+  const row = (scanInfo.value.QCNGCode || []).find(
+    (item: any) => item.Code === code,
+  );
+  if (row) {
+    codeTableRef.value?.toggleRowSelection(row, false);
   }
 };
 
-/** 获取规格下拉数据 */
+/** 获取全部工序下拉数据 */
 const fetchSpecOptions = async () => {
-  const res: any = await QueryOperationDropdown();
+  const res: any = await QueryAllSpecDropDown();
   if (res && res.success && res.code === 0) {
-    specOptions.value = res.content || [];
+    // 接口返回 [{ Spec: "焊接" }]，统一转换为 { SpecName } 供下拉使用
+    specOptions.value = (res.content || [])
+      .map((item: any) =>
+        typeof item === "string"
+          ? { SpecName: item }
+          : { SpecName: item.Spec ?? item.SpecName ?? "" },
+      )
+      .filter((item: any) => item.SpecName);
   } else {
     console.warn("获取规格下拉失败", res?.msg);
     specOptions.value = [];
@@ -445,6 +577,7 @@ const fetchSpecOptions = async () => {
 const getData = async () => {
   const params: any = {
     MfgOrder: queryForm.value.MfgOrder,
+    VN: queryForm.value.VN,
     Product: queryForm.value.Product,
     Spec: queryForm.value.Spec,
     SN: queryForm.value.SN,
@@ -508,12 +641,15 @@ const handleAdd = () => {
   scanSN.value = "";
   scanInfo.value = {
     SN: "",
+    VN: "",
     Spec: "",
     Product: "",
     MfgOrder: "",
     QCNGCode: [],
   };
-  selectedDefectCodes.value = [];
+  selectedItems.value = [];
+  codeRemarks.value = {};
+  codeSearchKeyword.value = "";
 };
 
 /** 打开编辑弹窗 */
@@ -532,23 +668,43 @@ const handleEdit = async (row: any) => {
     return;
   }
 
-  const checkedCodes = (detailRes.content || [])
-    .filter((item: any) => item.check === true || item.check === "true")
-    .map((item: any) => item.Code);
+  const checkedItems = (detailRes.content || []).filter(
+    (item: any) => item.check === true || item.check === "true",
+  );
+  const checkedCodes = checkedItems.map((item: any) => item.Code);
 
   scanSN.value = row.SN || "";
   scanInfo.value = {
     SN: row.SN || "",
+    VN: row.VN || "",
     Spec: row.Spec || "",
     Product: row.Product || "",
     MfgOrder: row.MfgOrder || "",
     QCNGCode: detailRes.content || [],
   };
-  selectedDefectCodes.value = checkedCodes;
+  selectedItems.value = checkedItems;
+
+  // 编辑模式下，已选条目的描述回填到对应行的备注
+  const remarks: Record<string, string> = {};
+  (detailRes.content || [])
+    .filter((item: any) => checkedCodes.includes(item.Code))
+    .forEach((item: any) => {
+      if (item.Desc) remarks[item.Code] = item.Desc;
+    });
+  codeRemarks.value = remarks;
+  codeSearchKeyword.value = "";
 
   addDialogVisible.value = true;
-};
 
+  // 回显勾选状态
+  await nextTick();
+  codeTableRef.value?.clearSelection();
+  (scanInfo.value.QCNGCode || []).forEach((item: any) => {
+    if (checkedCodes.includes(item.Code)) {
+      codeTableRef.value?.toggleRowSelection(item, true);
+    }
+  });
+};
 /** 扫描SN */
 const handleScanSN = async () => {
   const sn = scanSN.value?.trim();
@@ -575,20 +731,42 @@ const handleScanSN = async () => {
     const data = res.content;
     scanInfo.value = {
       SN: data.SN || "",
+      VN: data.VN || "",
       Spec: data.Spec || "",
       Product: data.Product || "",
       MfgOrder: data.MfgOrder || "",
       QCNGCode: data.QCNGCode || [],
     };
+    // 初始化各行备注
+    const prevRemarks = dialogMode.value === "edit" ? codeRemarks.value : {};
+    const nextRemarks: Record<string, string> = {};
+    (data.QCNGCode || []).forEach((item: any) => {
+      nextRemarks[item.Code] = prevRemarks[item.Code] || "";
+    });
+    codeRemarks.value = nextRemarks;
+    // 重新扫码后清空搜索关键词，展示完整列表
+    codeSearchKeyword.value = "";
+
     // 新增模式清空已选，编辑模式保留已选（如果新扫码的代码列表中有匹配的会自动勾选）
     if (dialogMode.value === "add") {
-      selectedDefectCodes.value = [];
+      selectedItems.value = [];
+      await nextTick();
+      codeTableRef.value?.clearSelection();
     } else {
       // 编辑模式：保留原有选中，但过滤掉新列表中不存在的
       const newCodes = data.QCNGCode.map((item: any) => item.Code);
-      selectedDefectCodes.value = selectedDefectCodes.value.filter((code) =>
-        newCodes.includes(code),
-      );
+      const keepCodes = selectedItems.value
+        .map((item: any) => item.Code)
+        .filter((code: string) => newCodes.includes(code));
+
+      // 同步表格勾选状态（clearSelection 会触发 selection-change 清空已选项，需用局部 keepCodes 回显）
+      await nextTick();
+      codeTableRef.value?.clearSelection();
+      (scanInfo.value.QCNGCode || []).forEach((item: any) => {
+        if (keepCodes.includes(item.Code)) {
+          codeTableRef.value?.toggleRowSelection(item, true);
+        }
+      });
     }
     ElMessage.success("SN扫码成功");
   } else {
@@ -602,12 +780,15 @@ const addDialogCancel = () => {
   scanSN.value = "";
   scanInfo.value = {
     SN: "",
+    VN: "",
     Spec: "",
     Product: "",
     MfgOrder: "",
     QCNGCode: [],
   };
-  selectedDefectCodes.value = [];
+  selectedItems.value = [];
+  codeRemarks.value = {};
+  codeSearchKeyword.value = "";
   currentEditDefectNo.value = "";
 };
 
@@ -632,7 +813,7 @@ const addDialogConfirm = async () => {
     return;
   }
 
-  const selectedItems = scanInfo.value.QCNGCode.filter((item) =>
+  const selectedRows = scanInfo.value.QCNGCode.filter((item) =>
     selectedDefectCodes.value.includes(item.Code),
   );
 
@@ -643,9 +824,9 @@ const addDialogConfirm = async () => {
     Spec: scanInfo.value.Spec,
     SN: scanInfo.value.SN,
     Operator: operator,
-    reBornSubmitDefectDataDetailEntities: selectedItems.map((item: any) => ({
+    reBornSubmitDefectDataDetailEntities: selectedRows.map((item: any) => ({
       QCNGCode: item.Code,
-      QCNGDesc: item.Desc,
+      QCNGDesc: (codeRemarks.value[item.Code] || "").trim() || item.Desc,
     })),
   };
 
@@ -679,9 +860,8 @@ const updateTableHeight = () => {
 onMounted(() => {
   updateTableHeight();
   window.addEventListener("resize", updateTableHeight);
-  fetchSpecOptions().then(() => {
-    getData();
-  });
+  fetchSpecOptions();
+  getData();
 });
 
 onBeforeUnmount(() => {
@@ -708,6 +888,74 @@ onBeforeUnmount(() => {
   color: #409eff;
 }
 
+/* 不良代码选择：左侧搜索结果 + 右侧已选项 */
+.code-picker {
+  display: flex;
+  gap: 12px;
+  align-items: stretch;
+}
+.code-picker-main {
+  flex: 1;
+  min-width: 0;
+}
+.code-basket {
+  width: 240px;
+  flex-shrink: 0;
+  border: 1px solid #e4e7ed;
+  border-radius: 6px;
+  display: flex;
+  flex-direction: column;
+  max-height: 400px;
+  background: #fafafa;
+}
+.code-basket-header {
+  padding: 8px 12px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #303133;
+  border-bottom: 1px solid #e4e7ed;
+  background: #f5f7fa;
+  border-radius: 6px 6px 0 0;
+}
+.code-basket-empty {
+  padding: 24px 12px;
+  text-align: center;
+  font-size: 12px;
+  color: #909399;
+}
+.code-basket-list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 6px;
+}
+.code-basket-item {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 8px;
+  border-radius: 4px;
+  background: #fff;
+  border: 1px solid #ebeef5;
+  margin-bottom: 6px;
+}
+.code-basket-info {
+  flex: 1;
+  min-width: 0;
+}
+.code-basket-code {
+  font-size: 13px;
+  font-weight: 600;
+  color: #303133;
+}
+.code-basket-desc {
+  font-size: 12px;
+  color: #909399;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 /* 信息卡片 */
 .info-card {
   background: #fff;
@@ -730,6 +978,7 @@ onBeforeUnmount(() => {
 
 /* 空状态 */
 .empty-state {
+  flex: 1;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -740,52 +989,6 @@ onBeforeUnmount(() => {
   color: #c0c4cc;
   font-size: 14px;
   gap: 10px;
-}
-
-/* ===== 不良代码列表（上下结构） ===== */
-.code-list-simple {
-  border: 1px solid #e4e7ed;
-  border-radius: 8px;
-  max-height: 320px;
-  overflow-y: auto;
-}
-.code-list-simple::-webkit-scrollbar {
-  width: 6px;
-}
-.code-list-simple::-webkit-scrollbar-track {
-  background: #f0f2f5;
-}
-.code-list-simple::-webkit-scrollbar-thumb {
-  background: #d0d5df;
-  border-radius: 3px;
-}
-.code-row {
-  display: flex;
-  align-items: flex-start;
-  padding: 10px 14px;
-  border-bottom: 1px solid #f0f0f0;
-  cursor: pointer;
-}
-.code-row:last-child {
-  border-bottom: none;
-}
-.code-row:hover {
-  background-color: #f7f8fa;
-}
-.code-text-wrap {
-  margin-left: 10px;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-.code-main {
-  font-size: 16px;
-  font-weight: 500;
-  color: #303133;
-}
-.code-sub {
-  font-size: 13px;
-  color: #909399;
 }
 
 /* 输入框 */
@@ -812,6 +1015,44 @@ onBeforeUnmount(() => {
 }
 :deep(.el-dialog__footer) {
   padding: 12px 20px;
+}
+
+/* 录入弹窗：固定 99vh 高度，内容区滚动（参考 defectHandling 细条悬浮滚动条），底部按钮常驻 */
+:deep(.defect-dialog) {
+  display: flex;
+  flex-direction: column;
+  height: 99vh;
+  max-height: 99vh;
+  margin: 0 auto !important;
+}
+:deep(.defect-dialog .el-dialog__body) {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+.dialog-scroll-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(144, 147, 153, 0.3) transparent;
+}
+.dialog-scroll-body::-webkit-scrollbar {
+  width: 6px;
+}
+.dialog-scroll-body::-webkit-scrollbar-track {
+  background: transparent;
+}
+.dialog-scroll-body::-webkit-scrollbar-thumb {
+  background-color: rgba(144, 147, 153, 0.3);
+  border-radius: 4px;
+  transition: background-color 0.2s;
+}
+.dialog-scroll-body::-webkit-scrollbar-thumb:hover {
+  background-color: rgba(144, 147, 153, 0.5);
 }
 
 /* 操作列按钮间距 */

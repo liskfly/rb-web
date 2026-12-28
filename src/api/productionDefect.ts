@@ -4,9 +4,18 @@ import request from "@/request/productionRequest";
  */
 
 /** 工序下拉框查询 */
-export function QueryOperationDropdown() {
+export function QueryOperationDropdown(DefectNo?: string) {
     return request({
         url: "/api/Defect/QueryOperationDropdown",
+        method: "post",
+        params: DefectNo ? { DefectNo } : {}
+    })
+}
+
+/** 全部工序下拉查询 */
+export function QueryAllSpecDropDown() {
+    return request({
+        url: "/api/Defect/QueryAllSpecDropDown",
         method: "post"
     })
 }
@@ -60,6 +69,33 @@ export function ScrapReasonByProcess(data: any) {
 export function SubmitRework(data: any) {
     return request({
         url: "/api/Defect/SubmitRework",
+        method: "post",
+        data
+    })
+}
+
+/** 不良品领料返修提交 */
+export function SubmitMaterialRework(data: any) {
+    return request({
+        url: "/api/Defect/SubmitMaterialRework",
+        method: "post",
+        data
+    })
+}
+
+/** 查询不良品已领物料 */
+export function QueryDefectConsumedMaterial(SN: string) {
+    return request({
+        url: "/api/Defect/QueryDefectConsumedMaterial",
+        method: "post",
+        params: { SN }
+    })
+}
+
+/** 退回不良品已领物料 */
+export function ReturnDefectConsumedMaterial(data: any) {
+    return request({
+        url: "/api/Defect/ReturnDefectConsumedMaterial",
         method: "post",
         data
     })

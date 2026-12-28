@@ -3,22 +3,16 @@ import { fileURLToPath, URL } from 'node:url'
 import { defineConfig } from 'vite'
 import vue from '@vitejs/plugin-vue'
 import vueJsx from '@vitejs/plugin-vue-jsx'
-// import axios from "axios";
 
-// const api = window.ipConfing.baseUrl
+// 后端服务地址（修改代理 IP 只需改这里）
+const API_TARGET = 'http://192.168.1.42:12024'
 
-// let api=''
-// axios.get('../../public/config.json').then(res=>
-//   api=res.data.apiUrl
-// )
+// 需要代理的接口前缀
+const API_PREFIXES = ['/controlApi', '/smtApi', '/dipApi', '/scrApi', '/asyApi', '/reportApi']
 
 // https://vitejs.dev/config/
 export default defineConfig({
-  plugins: [
-    vue(),
-    vueJsx(),
-
-  ],
+  plugins: [vue(), vueJsx()],
   resolve: {
     alias: {
       '@': fileURLToPath(new URL('./src', import.meta.url))
@@ -26,37 +20,15 @@ export default defineConfig({
   },
   server: {
     port: 5175,
-    proxy: {
-      '/controlApi': { 
-        target: 'http://192.168.1.56:12024',
-        changeOrigin: true,
-        rewrite: (path) => path.replace(/^\/controlApi/, '') 
-      },
-      '/smtApi': {
-        target: 'http://192.168.1.56:12024',
-        changeOrigin: true,
-        rewrite: (path) => path.replace(/^\/smtApi/, '') 
-      },
-      '/dipApi': {
-        target: 'http://192.168.1.56:12024',
-        changeOrigin: true,
-        rewrite: (path) => path.replace(/^\/dipApi/, '') 
-      },
-      '/scrApi': {
-        target: 'http://192.168.1.56:12024',
-        changeOrigin: true,
-        rewrite: (path) => path.replace(/^\/scrApi/, '') 
-      },
-      '/asyApi': {
-        target: 'http://192.168.1.56:12024',
-        changeOrigin: true,
-        rewrite: (path) => path.replace(/^\/asyApi/, '') 
-      },
-     '/reportApi': {
-      target: 'http://192.168.1.56:12024',
-      changeOrigin: true,
-      rewrite: (path) => path.replace(/^\/reportApi/, '') 
-    },
-    }
+    proxy: Object.fromEntries(
+      API_PREFIXES.map((prefix) => [
+        prefix,
+        {
+          target: API_TARGET,
+          changeOrigin: true,
+          rewrite: (path: string) => path.replace(new RegExp(`^${prefix}`), '')
+        }
+      ])
+    )
   }
 })

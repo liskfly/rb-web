@@ -32,7 +32,7 @@ const hideLoading = () => {
 const service = axios.create({
   baseURL: '/controlApi',
   // 5秒超时
-  timeout: 1000 * 300,
+  timeout: 0,
 });
 // let source = axios.CancelToken.source();
 // console.log(source);
